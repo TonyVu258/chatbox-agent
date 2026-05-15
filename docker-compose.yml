@@ -1,0 +1,42 @@
+version: "3.8"
+
+services:
+  nextjs:
+    build: .
+    container_name: nextjs
+    ports:
+      - "3300:3000"
+    env_file:
+      - .env
+    networks:
+      - default
+
+  python-ai:
+    build: ./python-ai
+    container_name: python-ai
+    env_file:
+      - .env
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./data/faiss:/data/faiss
+      - ./data/text:/data/text
+    networks:
+      - default
+
+  qdrant:
+    image: qdrant/qdrant
+    container_name: qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - ./data/qdrant:/qdrant/storage
+    networks:
+      - default
+
+networks:
+  default:
+    external: true
+    name: myagent
