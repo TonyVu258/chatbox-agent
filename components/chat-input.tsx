@@ -23,12 +23,20 @@ export function ChatInput({
   placeholder = "Ask Astral Ascent AI anything...",
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const wasLoadingRef = useRef(false);
 
   useEffect(() => {
     if (!textareaRef.current) return;
     textareaRef.current.style.height = "auto";
     textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
   }, [value]);
+
+  useEffect(() => {
+    if (wasLoadingRef.current && !isLoading) {
+      textareaRef.current?.focus({ preventScroll: true });
+    }
+    wasLoadingRef.current = isLoading;
+  }, [isLoading]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {

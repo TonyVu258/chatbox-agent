@@ -38,6 +38,6 @@ echo
 
 echo
 echo "Tips to inspect vector data:"
-echo "- FAISS: check ./data/faiss/index.bin and ./data/faiss/index.json (mapping) on host."
+echo "- FAISS: on host under CHATBOX_DATA_DIR (default /mnt/data/chatbox)/faiss — see docker-compose.yml."
 echo "- Qdrant: open dashboard at http://localhost:6333/dashboard"
 echo

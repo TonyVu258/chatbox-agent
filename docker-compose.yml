@@ -1,5 +1,6 @@
-version: "3.8"
-
+# Persistent data lives on the data disk (not the repo disk). Override in `.env`:
+#   CHATBOX_DATA_DIR=/mnt/data/chatbox   # faiss/, text/, qdrant/ under this path
+#   OLLAMA_DATA_DIR=/mnt/data/ollama     # Ollama models + state
 services:
   nextjs:
     build: .
@@ -11,6 +12,17 @@ services:
     networks:
       - default
 
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ${OLLAMA_DATA_DIR:-/mnt/data/ollama}:/root/.ollama
+    networks:
+      - default
+    restart: unless-stopped
+
   python-ai:
     build: ./python-ai
     container_name: python-ai
@@ -21,10 +33,12 @@ services:
     ports:
       - "8001:8000"
     volumes:
-      - ./data/faiss:/data/faiss
-      - ./data/text:/data/text
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/faiss:/data/faiss
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/text:/data/text
     networks:
       - default
+    depends_on:
+      - ollama
 
   qdrant:
     image: qdrant/qdrant
@@ -32,7 +46,7 @@ services:
     ports:
       - "6333:6333"
     volumes:
-      - ./data/qdrant:/qdrant/storage
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/qdrant:/qdrant/storage
     networks:
       - default
 
