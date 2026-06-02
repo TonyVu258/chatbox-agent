@@ -10,6 +10,8 @@ Config (env):
 - OLLAMA_TIMEOUT_S: request timeout in seconds (default: 30)
 - OLLAMA_EMBED_MODEL: embeddings model (default: nomic-embed-text)
 - OLLAMA_CHAT_MODEL: chat model (default: llama3.2)
+- OLLAMA_CHAT_TEMPERATURE: sampling temperature (default: unset -> Ollama default ~0.8)
+- OLLAMA_CHAT_SEED: integer RNG seed for reproducible output (default: unset)
 """
 
 from __future__ import annotations
@@ -42,6 +44,29 @@ class OllamaChatMessage(TypedDict):
     content: str  # plain text content for that role
 
 
+def _chat_options() -> dict[str, Any]:
+    """Build Ollama `options` block from env vars.
+
+    Only env vars that are explicitly set are forwarded; everything else is
+    omitted so Ollama keeps its built-in defaults. This lets eval scripts
+    pin determinism (temperature=0, seed=42) without changing chat UI behaviour.
+    """
+    opts: dict[str, Any] = {}
+    temp = os.getenv("OLLAMA_CHAT_TEMPERATURE", "").strip()
+    if temp:
+        try:
+            opts["temperature"] = float(temp)
+        except ValueError:
+            pass  # ignore malformed env value rather than crashing the request
+    seed = os.getenv("OLLAMA_CHAT_SEED", "").strip()
+    if seed:
+        try:
+            opts["seed"] = int(seed)
+        except ValueError:
+            pass
+    return opts
+
+
 async def embeddings(prompt: str, model: str | None = None) -> list[float]:
     """
     Generate an embedding vector for `prompt`.
@@ -69,10 +94,12 @@ async def chat(messages: list[OllamaChatMessage], model: str | None = None) -> s
     """
     m = model or os.getenv("OLLAMA_CHAT_MODEL", "llama3.2")  # pick chat model
     url = f"{_base_url()}/api/chat"  # build full endpoint URL
+    body: dict[str, Any] = {"model": m, "messages": messages, "stream": False}
+    options = _chat_options()
+    if options:
+        body["options"] = options
     async with httpx.AsyncClient(timeout=_timeout()) as client:  # create a short-lived HTTP client
-        r = await client.post(  # send POST with JSON body
-            url, json={"model": m, "messages": messages, "stream": False}
-        )
+        r = await client.post(url, json=body)  # send POST with JSON body
         r.raise_for_status()  # raise exception if HTTP status is 4xx/5xx
         data: dict[str, Any] = r.json()  # parse JSON response
     msg = data.get("message") or {}  # Ollama returns {"message": {...}}
@@ -98,11 +125,15 @@ async def chat_stream(
 
     m = model or os.getenv("OLLAMA_CHAT_MODEL", "llama3.2")  # pick chat model
     url = f"{_base_url()}/api/chat"  # build full endpoint URL
+    body: dict[str, Any] = {"model": m, "messages": messages, "stream": True}
+    options = _chat_options()
+    if options:
+        body["options"] = options
     async with httpx.AsyncClient(timeout=_timeout()) as client:  # create a short-lived HTTP client
         async with client.stream(  # open a streaming HTTP request
             "POST",  # HTTP method
             url,  # endpoint URL
-            json={"model": m, "messages": messages, "stream": True},  # streaming JSON body
+            json=body,  # streaming JSON body (may include sampling options)
         ) as r:
             r.raise_for_status()  # raise exception if HTTP status is 4xx/5xx
 

@@ -28,7 +28,7 @@ class VectorStore(ABC):
 
     @abstractmethod
     async def delete(self, doc_id: str) -> None:
-        raise NotImplementedError  # subclasses implement deletion
+        raise NotImplementedError  # suStreambclasses implement deletion
 
     @abstractmethod
     async def query(

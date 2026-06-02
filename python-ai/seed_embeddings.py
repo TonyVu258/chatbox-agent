@@ -73,7 +73,7 @@ async def main() -> None:
     for doc in DOCUMENTS:  # iterate each text snippet we want to store
         print("Embedding:", doc)  # log which document is being processed
         vec = await embeddings(doc)  # call Ollama to get an embedding vector (list[float])
-        doc_id = textstore.upsert(doc, source="seed")
+        doc_id = textstore.upsert(doc, source="seed", dedupe=True)
         await vectorstore.upsert(doc_id, vec, payload={"source": "seed"})
         print("Upserted ✅", doc_id)
 

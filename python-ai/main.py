@@ -132,13 +132,17 @@ class IngestItem(BaseModel):
 
 class IngestRequest(BaseModel):
     items: list[IngestItem] = Field(..., min_length=1)
+    dedupe: bool = Field(
+        True,
+        description="If false, always insert new rows (even when content matches an existing document).",
+    )
 
 
 @app.post("/admin/ingest")
 async def ingest(req: IngestRequest) -> dict[str, object]:
     ids: list[str] = []
     for item in req.items:
-        doc_id = textstore.upsert(item.content, source=item.source)
+        doc_id = textstore.upsert(item.content, source=item.source, dedupe=req.dedupe)
         vec = await embeddings(item.content)
         await vectorstore.upsert(doc_id, vec, payload={"source": item.source} if item.source else None)
         ids.append(doc_id)

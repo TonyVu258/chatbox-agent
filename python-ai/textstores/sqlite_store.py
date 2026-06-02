@@ -25,16 +25,17 @@ class SqliteTextStore(TextStore):
                 """
             )
 
-    def upsert(self, content: str, source: str | None = None) -> str:
+    def upsert(self, content: str, source: str | None = None, *, dedupe: bool = True) -> str:
         self.ensure_ready()
         content = str(content)
         with sqlite3.connect(str(self._path)) as conn:
-            row = conn.execute(
-                "select id from documents where content = ?",
-                (content,),
-            ).fetchone()
-            if row and row[0]:
-                return str(row[0])
+            if dedupe:
+                row = conn.execute(
+                    "select id from documents where content = ?",
+                    (content,),
+                ).fetchone()
+                if row and row[0]:
+                    return str(row[0])
             doc_id = str(uuid.uuid4())
             conn.execute(
                 "insert into documents (id, content, source) values (?,?,?)",

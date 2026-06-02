@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Generate 100 demo docs (1 secret code) and ingest into python-ai Option A.
-# Uses curl with timeout (required).
+# Generate N demo docs and POST to python-ai /admin/ingest.
+# Generated JSON includes "dedupe": false so each run inserts new rows (no content-based reuse).
+# Pass --dedupe to generate_demo_rag.py if you want server dedupe by exact content match.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -17,7 +18,7 @@ mkdir -p data
 
 python3 scripts/generate_demo_rag.py --n "$N" --secret "$SECRET" --secret-index "$SECRET_INDEX" --out "$OUT"
 
-echo "Ingesting into ${PY_URL}/admin/ingest ..."
+echo "Ingesting into ${PY_URL}/admin/ingest (dedupe=false from generated JSON; use --dedupe on generate to change) ..."
 curl --max-time 300 -sS -X POST "${PY_URL}/admin/ingest" \
   -H "Content-Type: application/json" \
   --data-binary @"${OUT}"

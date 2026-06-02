@@ -22,6 +22,15 @@ services:
     networks:
       - default
     restart: unless-stopped
+    # GPU passthrough qua NVIDIA Container Toolkit.
+    # Host yêu cầu: driver NVIDIA + /etc/cdi/nvidia.yaml + docker runtime `nvidia`.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
   python-ai:
     build: ./python-ai
@@ -33,6 +42,7 @@ services:
     ports:
       - "8001:8000"
     volumes:
+      - ./python-ai:/app
       - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/faiss:/data/faiss
       - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/text:/data/text
     networks:

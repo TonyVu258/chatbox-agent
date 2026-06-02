@@ -23,6 +23,7 @@ from typing import Any, Literal, TypedDict  # typed payloads for SSE events
 from textstores.base import TextStore  # text source-of-truth (local sqlite in Option A)
 from vectorstores.base import VectorStore  # vector backend interface (faiss persist / qdrant)
 from ollama_client import OllamaChatMessage, chat, chat_stream  # call Ollama chat (non-stream + stream)
+from prompts import get_system_prompt  # single source of truth for the system prompt (english|symbolic)
 from rag_service import rag_search  # retrieval pipeline: embed -> vector -> fetch text
 
 
@@ -180,6 +181,25 @@ def _calculator(expression: str) -> dict[str, Any]:
     return {"ok": True, "result": val}  # success result payload
 
 
+def _format_tool_result_for_model(tool: str, payload: dict[str, Any], result: Any) -> str:
+    """Build the assistant-facing 'Tool result: ...' message.
+
+    Raw JSON dumps confuse small models. llama3.2 3B has been observed to
+    hallucinate `"The current time is 12:00 PM"` after receiving a calculator
+    result of `{"ok": true, "result": 10.5}` -- the JSON structural noise (`ok`,
+    `result`, braces) distracts it from the actual value. Plain-language framing
+    per tool keeps the result salient. ragSearch keeps JSON because the snippets
+    themselves carry natural-language context.
+    """
+    if tool == "calculator" and isinstance(result, dict) and result.get("ok"):
+        expr = str(payload.get("expression", "")).strip()
+        value = result.get("result")
+        return f"Tool result: {expr} = {value}" if expr else f"Tool result: {value}"
+    if tool == "getCurrentTime" and isinstance(result, dict) and result.get("time"):
+        return f"Tool result: The current UTC time is {result['time']}"
+    return f"Tool result: {json.dumps(result, ensure_ascii=False)}"
+
+
 async def run_agent(
     user_message: str, textstore: TextStore, vectorstore: VectorStore, max_steps: int = 5
 ) -> str:
@@ -190,34 +210,7 @@ async def run_agent(
     - Executes tools and feeds results back into the conversation
     - Stops when the model answers normally
     """
-    system_prompt = """  # instructions given to the model (system role)
-You are an AI agent.
-
-You can use tools:
-- calculator(expression: string)
-- getCurrentTime()
-- ragSearch(query: string) — search internal documents for relevant context
-
-When you need a tool, respond EXACTLY in this format:
-
-TOOL: calculator
-INPUT: {"expression": "2+3*4"}
-
-Or for time:
-
-TOOL: getCurrentTime
-INPUT: {}
-
-Or for knowledge retrieval:
-
-TOOL: ragSearch
-INPUT: {"query": "keywords or question"}
-
-Rules:
-- Do not explain when calling tool
-- Only call tool when necessary
-- Otherwise respond normally
-""".strip()
+    system_prompt = get_system_prompt()  # picks english|symbolic via OLLAMA_CHAT_PROMPT_STYLE
 
     messages: list[OllamaChatMessage] = [  # conversation state sent to Ollama each turn
         {"role": "system", "content": system_prompt},  # system instructions
@@ -276,7 +269,7 @@ Rules:
         # Provide the tool result back to the model as the next user message.
         messages.append({"role": "assistant", "content": assistant_text})  # store assistant tool-call message
         messages.append(  # feed tool output back as a user message
-            {"role": "user", "content": f"Tool result: {json.dumps(tool_result, ensure_ascii=False)}"}
+            {"role": "user", "content": _format_tool_result_for_model(tool, payload, tool_result)}
         )
 
     return last_text or "Sorry, I couldn't complete the task."  # fallback if max_steps reached
@@ -310,34 +303,7 @@ async def run_agent_stream(
     This does NOT expose real chain-of-thought; it streams progress + output.
     """
 
-    system_prompt = """
-You are an AI agent.
-
-You can use tools:
-- calculator(expression: string)
-- getCurrentTime()
-- ragSearch(query: string) — search internal documents for relevant context
-
-When you need a tool, respond EXACTLY in this format:
-
-TOOL: calculator
-INPUT: {"expression": "2+3*4"}
-
-Or for time:
-
-TOOL: getCurrentTime
-INPUT: {}
-
-Or for knowledge retrieval:
-
-TOOL: ragSearch
-INPUT: {"query": "keywords or question"}
-
-Rules:
-- Do not explain when calling tool
-- Only call tool when necessary
-- Otherwise respond normally
-""".strip()
+    system_prompt = get_system_prompt()  # same switcher as run_agent above
 
     messages: list[OllamaChatMessage] = [
         {"role": "system", "content": system_prompt},
@@ -412,6 +378,6 @@ Rules:
 
         yield ("tool_result", {"tool": tool, "output": tool_result})
         messages.append({"role": "assistant", "content": assistant_text})
-        messages.append({"role": "user", "content": f"Tool result: {json.dumps(tool_result, ensure_ascii=False)}"})
+        messages.append({"role": "user", "content": _format_tool_result_for_model(tool, payload, tool_result)})
 
     yield ("final", {"reply": last_text or "Sorry, I couldn't complete the task."})

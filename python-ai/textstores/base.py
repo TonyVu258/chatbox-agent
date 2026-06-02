@@ -17,8 +17,8 @@ class TextStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def upsert(self, content: str, source: str | None = None) -> str:
-        """Insert document if missing; return doc_id."""
+    def upsert(self, content: str, source: str | None = None, *, dedupe: bool = True) -> str:
+        """Insert document; return doc_id. If dedupe, reuse existing row when content matches exactly."""
         raise NotImplementedError
 
     @abstractmethod

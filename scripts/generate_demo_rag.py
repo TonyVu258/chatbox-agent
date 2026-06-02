@@ -50,6 +50,11 @@ def main() -> None:
     ap.add_argument("--secret", type=str, default="BLUE-MANGO-7788")
     ap.add_argument("--secret-index", type=int, default=42)
     ap.add_argument("--out", type=str, default="data/demo_rag_items.json")
+    ap.add_argument(
+        "--dedupe",
+        action="store_true",
+        help="Set ingest dedupe=true (reuse rows when content matches). Default: false for repeatable demo loads.",
+    )
     args = ap.parse_args()
 
     if args.n < 1:
@@ -57,7 +62,10 @@ def main() -> None:
     if not (0 <= args.secret_index < args.n):
         raise SystemExit("--secret-index must be within [0, n)")
 
-    payload = {"items": build_items(args.n, args.secret, args.secret_index)}
+    payload = {
+        "items": build_items(args.n, args.secret, args.secret_index),
+        "dedupe": bool(args.dedupe),
+    }
 
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)

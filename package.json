@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "verify:stack": "bash scripts/verify-stack.sh",
-    "demo:ingest": "bash scripts/ingest_demo_rag.sh"
+    "demo:ingest": "bash scripts/ingest_demo_rag.sh",
+    "eval": "docker compose exec -T python-ai python -m evals.run_evals"
   },
   "dependencies": {
     "@radix-ui/react-scroll-area": "^1.2.10",
