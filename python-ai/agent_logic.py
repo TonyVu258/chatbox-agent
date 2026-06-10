@@ -188,8 +188,12 @@ def _format_tool_result_for_model(tool: str, payload: dict[str, Any], result: An
     hallucinate `"The current time is 12:00 PM"` after receiving a calculator
     result of `{"ok": true, "result": 10.5}` -- the JSON structural noise (`ok`,
     `result`, braces) distracts it from the actual value. Plain-language framing
-    per tool keeps the result salient. ragSearch keeps JSON because the snippets
-    themselves carry natural-language context.
+    per tool keeps the result salient.
+
+    For ragSearch we also flatten to plain text: when JSON contains both `title`
+    and `content` fields, llama3.2 latches onto the short title and just lists
+    them instead of synthesizing content. Plain-text layout with content first
+    + title as attribution fixes this.
     """
     if tool == "calculator" and isinstance(result, dict) and result.get("ok"):
         expr = str(payload.get("expression", "")).strip()
@@ -197,7 +201,49 @@ def _format_tool_result_for_model(tool: str, payload: dict[str, Any], result: An
         return f"Tool result: {expr} = {value}" if expr else f"Tool result: {value}"
     if tool == "getCurrentTime" and isinstance(result, dict) and result.get("time"):
         return f"Tool result: The current UTC time is {result['time']}"
+    if tool == "ragSearch" and isinstance(result, dict):
+        return _format_rag_result(result)
     return f"Tool result: {json.dumps(result, ensure_ascii=False)}"
+
+
+_MAX_PASSAGE_CHARS = 600  # truncate per-passage to keep total prompt manageable
+
+
+def _format_rag_result(result: dict[str, Any]) -> str:
+    """Format ragSearch hits as content-first plain-text passages for the LLM.
+
+    Layout:
+        Tool result: Found N passages. Synthesize them to answer the user.
+
+        [1] (source, score=X.XX)
+        <content>
+
+        Source: <title> — <url>
+        ---
+    """
+    hits = result.get("hits") or []
+    if not hits:
+        return "Tool result: No relevant passages found in the knowledge base."
+
+    parts: list[str] = [
+        f"Tool result: Found {len(hits)} passage(s). Synthesize them to answer the user."
+    ]
+    for i, hit in enumerate(hits, start=1):
+        source = hit.get("source") or hit.get("source_tag") or "unknown"
+        score = float(hit.get("score") or 0.0)
+        content = str(hit.get("content") or "").strip()
+        if len(content) > _MAX_PASSAGE_CHARS:
+            content = content[:_MAX_PASSAGE_CHARS] + "..."
+        title = hit.get("title")
+        url = hit.get("url")
+        attribution_bits = [b for b in (title, url) if b]
+        attribution = f"Source: {' — '.join(attribution_bits)}" if attribution_bits else ""
+        parts.append(
+            f"\n[{i}] ({source}, score={score:.2f})\n{content}"
+            + (f"\n{attribution}" if attribution else "")
+            + "\n---"
+        )
+    return "\n".join(parts)
 
 
 async def run_agent(

@@ -57,6 +57,7 @@ _RULES_ENGLISH = """
 Rules:
 - Do not explain when calling tool
 - Only call tool when necessary
+- After ragSearch, write a complete answer from the passages (do not just list titles)
 - Otherwise respond normally
 """.strip()
 

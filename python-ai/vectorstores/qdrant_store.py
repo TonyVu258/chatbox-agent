@@ -51,16 +51,17 @@ class QdrantStore(VectorStore):
             for k, v in filters.items():
                 must.append(qm.FieldCondition(key=str(k), match=qm.MatchValue(value=v)))
             qfilter = qm.Filter(must=must)
-        res = self._client.search(
+        # qdrant-client >=1.10 deprecated `search()` — dùng `query_points()` thay thế.
+        res = self._client.query_points(
             collection_name=self._collection,
-            query_vector=vector,
+            query=vector,
             limit=int(top_k),
             query_filter=qfilter,
             with_payload=True,
         )
         return [
             VectorHit(doc_id=str(p.id), score=float(p.score), payload=(p.payload or None))
-            for p in res
+            for p in res.points
         ]
 
     def debug_state(self) -> dict[str, object]:

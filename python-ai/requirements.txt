@@ -5,4 +5,9 @@ pydantic
 numpy
 faiss-cpu
 qdrant-client
+pymilvus
 deepeval
+trafilatura
+beautifulsoup4
+lxml
+minio

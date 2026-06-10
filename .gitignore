@@ -38,3 +38,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Crawled article cache (re-generatable, ~10MB raw HTML/MD)
+/data/articles/

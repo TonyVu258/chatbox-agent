@@ -1,5 +1,5 @@
 # Persistent data lives on the data disk (not the repo disk). Override in `.env`:
-#   CHATBOX_DATA_DIR=/mnt/data/chatbox   # faiss/, text/, qdrant/ under this path
+#   CHATBOX_DATA_DIR=/mnt/data/chatbox   # faiss/, text/, qdrant/, milvus/, open-webui/ under this path
 #   OLLAMA_DATA_DIR=/mnt/data/ollama     # Ollama models + state
 services:
   nextjs:
@@ -11,6 +11,7 @@ services:
       - .env
     networks:
       - default
+    restart: unless-stopped
 
   ollama:
     image: ollama/ollama
@@ -45,10 +46,12 @@ services:
       - ./python-ai:/app
       - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/faiss:/data/faiss
       - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/text:/data/text
+      - ./data:/data
     networks:
       - default
     depends_on:
       - ollama
+    restart: unless-stopped
 
   qdrant:
     image: qdrant/qdrant
@@ -59,6 +62,109 @@ services:
       - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/qdrant:/qdrant/storage
     networks:
       - default
+    restart: unless-stopped
+
+  milvus-etcd:
+    image: quay.io/coreos/etcd:v3.5.18
+    container_name: milvus-etcd
+    environment:
+      - ETCD_AUTO_COMPACTION_MODE=revision
+      - ETCD_AUTO_COMPACTION_RETENTION=1000
+      - ETCD_QUOTA_BACKEND_BYTES=4294967296
+      - ETCD_SNAPSHOT_COUNT=50000
+    volumes:
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/milvus/etcd:/etcd
+    command: etcd -advertise-client-urls=http://milvus-etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - default
+    restart: unless-stopped
+
+  milvus-minio:
+    image: minio/minio:RELEASE.2024-05-28T17-19-04Z
+    container_name: milvus-minio
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    ports:
+      - "9001:9001"  # web console (http://localhost:9001 — login: minioadmin/minioadmin)
+      - "9000:9000"  # S3 API
+    volumes:
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/milvus/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    networks:
+      - default
+    restart: unless-stopped
+
+  milvus:
+    image: milvusdb/milvus:v2.4.13
+    container_name: milvus
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+    volumes:
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/milvus/data:/var/lib/milvus
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+    ports:
+      - "19530:19530"  # gRPC API (pymilvus client connect tới đây)
+      - "9091:9091"    # HTTP healthz + metrics
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    networks:
+      - default
+    restart: unless-stopped
+
+  # Optional: Attu = web admin UI cho Milvus (như pgAdmin của Milvus).
+  attu:
+    image: zilliz/attu:v2.4
+    container_name: milvus-attu
+    environment:
+      MILVUS_URL: milvus:19530
+    ports:
+      - "8080:3000"
+    depends_on:
+      - milvus
+    networks:
+      - default
+    restart: unless-stopped
+
+  # Open WebUI — chat UI cho Ollama (như ChatGPT giao diện). http://localhost:8082
+  # Login lần đầu = tự register admin account (local only, không gửi anywhere).
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "8082:8080"  # 8080 đã chiếm bởi attu → remap sang 8082
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      WEBUI_AUTH: "true"        # bật login (false = anonymous mode, single-user)
+    volumes:
+      - ${CHATBOX_DATA_DIR:-/mnt/data/chatbox}/open-webui:/app/backend/data
+    depends_on:
+      - ollama
+    networks:
+      - default
+    restart: unless-stopped
 
 networks:
   default:
