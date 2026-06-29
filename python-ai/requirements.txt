@@ -11,3 +11,7 @@ trafilatura
 beautifulsoup4
 lxml
 minio
+pymupdf
+pillow
+gtts
+faster-whisper

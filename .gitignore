@@ -41,3 +41,6 @@ next-env.d.ts
 
 # Crawled article cache (re-generatable, ~10MB raw HTML/MD)
 /data/articles/
+
+# Local Python venv (IDE type-checking; Docker uses its own env)
+python-ai/.venv/

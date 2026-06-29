@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-import trafilatura
-from bs4 import BeautifulSoup
+import trafilatura  # extracts main text from HTML (strips nav/footer/ads)
+from bs4 import BeautifulSoup  # parses HTML/XML DOM (e.g. <title> tags)
 
 
 # 8 tags chính cho domain AI/RAG/Vector DB (60% VN coverage cho corpus)
@@ -68,14 +68,15 @@ def fetch_tag_urls(tag: str, max_pages: int) -> set[str]:
                 headers={"User-Agent": USER_AGENT},
             )
             response.raise_for_status()
-            soup = BeautifulSoup(response.text, "lxml")
+            soup = BeautifulSoup(response.text, "lxml") 
             # Article links: <a href="/p/{slug}">
             for link in soup.find_all("a", href=True):
-                href = link["href"]
-                if href.startswith("/p/"):
-                    full_url = f"{ARTICLE_BASE}{href}"
-                    if not _is_spam(full_url):
-                        urls.add(full_url)
+                href = link.get("href")
+                if not isinstance(href, str) or not href.startswith("/p/"):
+                    continue
+                full_url = f"{ARTICLE_BASE}{href}"
+                if not _is_spam(full_url):
+                    urls.add(full_url)
         except httpx.HTTPError as exc:
             logger.warning("[SKIP] tag=%s page=%d reason=%s", tag, page, exc)
         time.sleep(RATE_LIMIT_SEC)
@@ -102,8 +103,8 @@ def collect_all_urls(tags: list[str], pages_per_tag: int) -> list[str]:
 
 def _extract_title(html: str) -> str:
     """Parse <title> tag. Viblo title KHÔNG có suffix → trả raw."""
-    soup = BeautifulSoup(html, "lxml")
-    title_tag = soup.find("title")
+    soup = BeautifulSoup(html, "lxml") 
+    title_tag = soup.find("title")  # <title> tag in the HTML document
     if title_tag is None:
         return "Untitled"
     title = title_tag.get_text().strip()

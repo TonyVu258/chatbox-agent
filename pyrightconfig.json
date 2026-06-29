@@ -1,0 +1,5 @@
+{
+  "venvPath": "python-ai",
+  "venv": ".venv",
+  "include": ["python-ai"]
+}

@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-import trafilatura
-from bs4 import BeautifulSoup
+import trafilatura  # extracts main text from HTML (strips nav/footer/ads)
+from bs4 import BeautifulSoup  # parses HTML/XML DOM (e.g. <title> tags)
 
 
 SITEMAP_URL = "https://www.pinecone.io/sitemap.xml"
